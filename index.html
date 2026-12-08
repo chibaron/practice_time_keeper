@@ -101,9 +101,8 @@ ol li.now{background:rgba(255,122,26,.18);border-radius:8px}
   <div class="wrap grid">
     <div class="card">
       <h2>設定</h2>
-      <div class="f"><label for="pm">練習時間</label><div class="row"><input type="number" id="pm" min="0" max="59" value="2">分<input type="number" id="ps" min="0" max="59" step="5" value="30">秒</div></div>
-      <div class="f"><label for="gap">終了→準備案内</label><div class="row"><input type="number" id="gap" min="0" max="120" value="5">秒後</div></div>
-      <div class="f"><label for="prep">準備時間</label><div class="row"><input type="number" id="prep" min="10" max="600" step="10" value="30">秒</div></div>
+      <div class="f"><label for="pm">練習時間</label><div class="row"><input type="number" id="pm" min="0" max="59" value="2">分<input type="number" id="ps" min="0" max="59" step="5" value="15">秒</div></div>
+      <div class="f"><label for="prep">準備時間</label><div class="row"><input type="number" id="prep" min="10" max="600" step="5" value="45">秒</div></div>
       <div class="f"><label for="rounds">組数</label><div class="row"><input type="number" id="rounds" min="0" max="99" value="0"><span class="note" style="margin:0">0 = 停止するまで繰り返す</span></div></div>
       <div class="f"><label for="voice">音声</label><select id="voice"></select></div>
       <div class="f"><label for="rate">話す速さ</label><input type="range" id="rate" min="0.7" max="1.6" step="0.05" value="1.1"></div>
@@ -111,6 +110,7 @@ ol li.now{background:rgba(255,122,26,.18);border-radius:8px}
       <div class="f"><label></label><label class="chk"><input type="checkbox" id="beep" checked>カウントダウンにビープ音</label></div>
       <button class="ghost" id="bTest">読み上げテスト</button>
       <p class="note">画面を開いたままにしてください。スリープやバックグラウンドでは読み上げが止まることがあります(対応端末では画面を点灯したままにします)。</p>
+      <p class="note">iPhoneで音が出ないとき: 消音モード(サイレントスイッチ)を解除し、音量ボタンで音量を上げてから「読み上げテスト」を押してください。</p>
     </div>
     <div class="card">
       <h2>アナウンス一覧(1組分)</h2>
@@ -124,12 +124,12 @@ ol li.now{background:rgba(255,122,26,.18);border-radius:8px}
 const $=id=>document.getElementById(id);
 const KANA={5:'ご',4:'よん',3:'さん',2:'に',1:'いち'};
 const LS='fpv-timekeeper-v1';
-const ids=['pm','ps','gap','prep','rounds','rate','vol'];
+const ids=['pm','ps','prep','rounds','rate','vol'];
 try{const s=JSON.parse(localStorage.getItem(LS)||'{}');ids.forEach(k=>{if(s[k]!=null)$(k).value=s[k]});if(s.beep!=null)$('beep').checked=s.beep;window.__voice=s.voice}catch(e){}
 function save(){try{const s={};ids.forEach(k=>s[k]=$(k).value);s.beep=$('beep').checked;s.voice=$('voice').value;localStorage.setItem(LS,JSON.stringify(s))}catch(e){}}
 
 const num=(id,d)=>{const v=parseFloat($(id).value);return isFinite(v)&&v>=0?v:d};
-function cfg(){const P=Math.max(15,Math.round(num('pm',2)*60+num('ps',30)));return{P,G:Math.round(num('gap',5)),B:Math.max(10,Math.round(num('prep',30))),R:Math.round(num('rounds',0))}}
+function cfg(){const P=Math.max(30,Math.round(num('pm',2)*60+num('ps',15)));return{P,G:0,B:Math.max(10,Math.round(num('prep',45)/5)*5),R:Math.round(num('rounds',0))}}
 function jt(s){const m=Math.floor(s/60),x=s%60;return(m?m+'分':'')+(x||!m?x+'秒':'')}
 const clk=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 
@@ -137,13 +137,11 @@ const clk=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60
 function events(c){
   const P=c.P,B=c.B,e=[];
   e.push({t:-B,k:'prep',x:`次の組は準備開始してください。練習開始まで${B}秒`});
-  for(let r=B-10;r>=10;r-=10)e.push({t:-r,k:'prep',x:`練習開始まで${r}秒`});
+  for(let r=Math.floor((B-10)/10)*10;r>=10;r-=10)e.push({t:-r,k:'prep',x:`練習開始まで${r}秒`});
   for(let i=5;i>=1;i--)e.push({t:-i,k:'cd',x:String(i),s:KANA[i]});
-  e.push({t:0,k:'go',x:`練習スタート。練習時間は${jt(P)}です。`});
-  for(let m=30;m<P-20;m+=30)e.push({t:m,k:'run',x:`練習${jt(m)}経過`});
-  if(P>=30)e.push({t:P-20,k:'run',x:`練習${jt(P-20)}経過`});
-  e.push({t:P-10,k:'end',x:`練習${jt(P-10)}経過。着陸してバッテリーを外してください。`});
-  for(let i=5;i>=1;i--)e.push({t:P-i,k:'cdE',x:String(i),s:KANA[i]});
+  e.push({t:0,k:'go',x:`練習スタート。練習時間は${jt(P)}です。着陸後はすみやかにバッテリーを外してください。`});
+  for(let m=30;m<P-10;m+=30)e.push({t:m,k:'run',x:`練習${jt(m)}経過`});
+  for(let i=10;i>=1;i--)e.push({t:P-i,k:'cdE',x:String(i),s:KANA[i]});
   e.push({t:P,k:'fin',x:'練習終了です。バッテリーを外してください。'});
   return e.sort((a,b)=>a.t-b.t);
 }
@@ -152,7 +150,7 @@ function renderList(){
   const c=cfg(),ev=events(c);let out=[],i=0;
   while(i<ev.length){const e=ev[i];
     if(e.k==='cd'||e.k==='cdE'){let j=i;while(j<ev.length&&ev[j].k===e.k)j++;const tail=ev[j];
-      out.push(`<li class="${e.k==='cd'?'':'end'}" data-end="${tail.t}"><b>${fmtRel(e.t)}</b><span>5, 4, 3, 2, 1, ${tail.x}</span></li>`);i=j+1;continue}
+      out.push(`<li class="${e.k==='cd'?'':'end'}" data-end="${tail.t}"><b>${fmtRel(e.t)}</b><span><span style="color:var(--mut)">(カウント音 ${j-i}〜1・読み上げなし)</span><br>${tail.x}</span></li>`);i=j+1;continue}
     out.push(`<li class="${e.k==='prep'?'prep':e.k==='end'?'end':''}" data-end="${e.t}"><b>${fmtRel(e.t)}</b><span>${e.x}</span></li>`);i++}
   $('list').innerHTML=out.join('');
 }
@@ -161,16 +159,20 @@ function renderList(){
 const TTS='speechSynthesis' in window;let voices=[];
 function loadVoices(){if(!TTS)return;voices=speechSynthesis.getVoices();const ja=voices.filter(v=>/^ja/i.test(v.lang)),list=ja.length?ja:voices;
   $('voice').innerHTML=list.length?list.map((v,i)=>`<option value="${v.name.replace(/"/g,'&quot;')}">${v.name.replace(/</g,'&lt;')} (${v.lang})</option>`).join(''):'<option value="">既定の音声</option>';
-  if(window.__voice&&list.some(v=>v.name===window.__voice))$('voice').value=window.__voice}
+  if(window.__voice&&list.some(v=>v.name===window.__voice))$('voice').value=window.__voice;
+  else{const d=list.find(v=>/Ichiro/i.test(v.name));if(d)$('voice').value=d.name}}
 if(TTS){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}else $('warn').style.display='block';
 // iOS対策: 発話オブジェクトを保持(途中で回収されると無音になる)/一時停止状態から復帰させる
 const keep=[];
-function speak(t){if(!TTS)return;const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';u.rate=+$('rate').value;u.volume=+$('vol').value;
+function speak(t,vol){if(!TTS)return;const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';u.rate=+$('rate').value;u.volume=vol==null?+$('vol').value:vol;
   const v=voices.find(v=>v.name===$('voice').value);if(v)u.voice=v;
   keep.push(u);if(keep.length>20)keep.shift();
   try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
   speechSynthesis.speak(u)}
 function hush(){if(TTS&&(speechSynthesis.speaking||speechSynthesis.pending))speechSynthesis.cancel()}
+// iOSはボタン操作の中で一度発話しないと、その後の自動読み上げを無視する
+function unlock(){if(TTS){if(!voices.length)loadVoices();speak('',0)}
+  try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}}
 let ac=null;
 function beep(hi){if(!$('beep').checked)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;
   o.frequency.value=hi?1320:880;g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(.4*+$('vol').value+.0001,n+.01);g.gain.exponentialRampToValueAtTime(.0001,n+(hi?.6:.15));
@@ -184,21 +186,20 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 function now(){return performance.now()/1000}
 function start(fromPrep){
   const c=cfg(),ev=events(c),C=c.P+c.G+c.B;
-  hush();
-  try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
-  // 最初のアナウンスをボタン操作の中で直接読み上げる(iOSは操作外の初回発話を無視するため)
+  hush();unlock();
+  // 最初のアナウンス(準備案内/カウント音)をボタン操作の中で直接鳴らす
   const t0=fromPrep?-c.B:-5;
   st={c,ev,C,origin:now()-t0,pausedAt:null,fired:new Set(),skipBefore:t0};
   ev.forEach((e,i)=>{if(e.t<t0)st.fired.add('0:'+i)});
-  ['pm','ps','gap','prep','rounds'].forEach(k=>$(k).disabled=true);
+  ['pm','ps','prep','rounds'].forEach(k=>$(k).disabled=true);
   $('bStart').disabled=$('bPrep').disabled=true;$('bPause').disabled=$('bStop').disabled=false;$('bPause').textContent='一時停止';
   wake(true);loop();
 }
 function stop(){st=null;hush();wake(false);
-  ['pm','ps','gap','prep','rounds'].forEach(k=>$(k).disabled=false);
+  ['pm','ps','prep','rounds'].forEach(k=>$(k).disabled=false);
   $('bStart').disabled=$('bPrep').disabled=false;$('bPause').disabled=$('bStop').disabled=true;idle()}
 function pause(){if(!st)return;if(st.pausedAt==null){st.pausedAt=now();hush();$('bPause').textContent='再開';$('ph').textContent='一時停止中';wake(false)}
-  else{st.origin+=now()-st.pausedAt;st.pausedAt=null;$('bPause').textContent='一時停止';wake(true)}}
+  else{unlock();st.origin+=now()-st.pausedAt;st.pausedAt=null;$('bPause').textContent='一時停止';wake(true)}}
 function idle(){const c=cfg();$('ph').textContent='READY';$('big').textContent=clk(c.P);$('sub').textContent='スタートでカウントダウン開始';$('rnd').textContent='待機中';
   setArc(1,'var(--go)');$('nextL').textContent='—';document.querySelectorAll('#list li').forEach(l=>l.classList.remove('done','now'))}
 function setArc(f,col){const a=$('arc');a.style.strokeDashoffset=565.5*(1-Math.max(0,Math.min(1,f)));a.style.stroke=col}
@@ -218,28 +219,28 @@ function tick(){
   const r=T-k*C;$('rnd').textContent=`第${k+1}組`+(c.R>0?` / ${c.R}組`:'');
   if(r<0){const cd=r>=-5;$('ph').textContent=cd?'まもなくスタート':'準備中';$('big').textContent=cd?String(Math.min(5,Math.ceil(-r))):clk(-r);
     $('sub').textContent='練習開始まで';setArc(-r/c.B,cd?'var(--go)':'var(--org)')}
-  else if(r<c.P){const left=c.P-r;$('ph').textContent=left<=10?'着陸してください':'練習中';$('big').textContent=clk(left);$('sub').textContent='残り時間(経過 '+clk(Math.floor(r))+')';
-    setArc(left/c.P,left<=10?'var(--red)':left<=20?'var(--org)':'var(--go)')}
+  else if(r<c.P){const left=c.P-r;$('ph').textContent=left<=15?'着陸してください':'練習中';$('big').textContent=clk(left);$('sub').textContent='残り時間(経過 '+clk(Math.floor(r))+')';
+    setArc(left/c.P,left<=15?'var(--red)':left<=20?'var(--org)':'var(--go)')}
   else{$('ph').textContent='練習終了';$('big').textContent='0:00';$('sub').textContent='バッテリーを外してください';setArc(0,'var(--red)')}
   // 一覧の強調と次の案内
   const nx=[];for(let kk=k;kk<=Math.min(kMax,k+1);kk++)ev.forEach((e,i)=>{if(!st.fired.has(kk+':'+i))nx.push({at:kk*C+e.t,e})});
   nx.sort((a,b)=>a.at-b.at);const n=nx[0];
-  $('nextL').textContent=n?`${clk(n.at-T)} 後 — ${n.e.k==='cd'||n.e.k==='cdE'?'カウントダウン 5, 4, 3, 2, 1':n.e.x}`:'—';
+  $('nextL').textContent=n?`${clk(n.at-T)} 後 — ${n.e.k==='cd'||n.e.k==='cdE'?`カウント音 ${n.e.x}(読み上げなし)`:n.e.x}`:'—';
   let cur=false;
   document.querySelectorAll('#list li').forEach(l=>{l.classList.remove('done','now');
     if(r>=+l.dataset.end)l.classList.add('done');else if(!cur){cur=true;l.classList.add('now')}});
 }
 function announce(e){
-  $('said').textContent=e.k==='cd'||e.k==='cdE'?e.x:e.x;
+  $('said').textContent=e.x;
   if(e.k==='cd'||e.k==='cdE')beep(false);if(e.k==='go'||e.k==='fin')beep(true);
-  speak(e.s||e.x);
+  if(e.k!=='cd'&&e.k!=='cdE')speak(e.x);
 }
 
 $('bStart').onclick=()=>start(false);
 $('bPrep').onclick=()=>start(true);
 $('bStop').onclick=stop;
 $('bPause').onclick=pause;
-$('bTest').onclick=()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}beep(true);speak('練習開始まで10秒')};
+$('bTest').onclick=()=>{hush();unlock();beep(true);speak('練習開始まで10秒')};
 document.querySelectorAll('input,select').forEach(el=>el.addEventListener('change',()=>{save();if(!st){renderList();idle()}}));
 renderList();idle();
 }
