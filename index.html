@@ -110,7 +110,7 @@ ol li.now{background:rgba(255,122,26,.18);border-radius:8px}
       <div class="f"><label></label><label class="chk"><input type="checkbox" id="beep" checked>カウントダウンにビープ音</label></div>
       <button class="ghost" id="bTest">読み上げテスト</button>
       <p class="note">画面を開いたままにしてください。スリープやバックグラウンドでは読み上げが止まることがあります(対応端末では画面を点灯したままにします)。</p>
-      <p class="note">iPhoneで音が出ないとき: 消音モード(サイレントスイッチ)を解除し、音量ボタンで音量を上げてから「読み上げテスト」を押してください。</p>
+      <p class="note">iPhoneで音が出ないとき: 「音声」を「自動」にし、消音モード(サイレントスイッチ)を解除して音量ボタンで音量を上げてから「読み上げテスト」を押してください。</p>
     </div>
     <div class="card">
       <h2>アナウンス一覧(1組分)</h2>
@@ -158,20 +158,24 @@ function renderList(){
 // 音声
 const TTS='speechSynthesis' in window;let voices=[];
 function loadVoices(){if(!TTS)return;voices=speechSynthesis.getVoices();const ja=voices.filter(v=>/^ja/i.test(v.lang)),list=ja.length?ja:voices;
-  $('voice').innerHTML=list.length?list.map((v,i)=>`<option value="${v.name.replace(/"/g,'&quot;')}">${v.name.replace(/</g,'&lt;')} (${v.lang})</option>`).join(''):'<option value="">既定の音声</option>';
+  // 「自動」は声を指定せず言語だけ渡す(iOSは未ダウンロードの声を選ぶと無音になるため)
+  $('voice').innerHTML='<option value="">自動(端末の日本語音声)</option>'+list.map(v=>`<option value="${v.name.replace(/"/g,'&quot;')}">${v.name.replace(/</g,'&lt;')} (${v.lang})</option>`).join('');
   if(window.__voice&&list.some(v=>v.name===window.__voice))$('voice').value=window.__voice;
-  else{const d=list.find(v=>/Ichiro/i.test(v.name));if(d)$('voice').value=d.name}}
+  else{const d=list.find(v=>/Ichiro/i.test(v.name));$('voice').value=d?d.name:''}}
+// iOS 17以降: サイレントスイッチがオンでもビープ音を鳴らす
+try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
 if(TTS){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}else $('warn').style.display='block';
 // iOS対策: 発話オブジェクトを保持(途中で回収されると無音になる)/一時停止状態から復帰させる
 const keep=[];
 function speak(t,vol){if(!TTS)return;const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';u.rate=+$('rate').value;u.volume=vol==null?+$('vol').value:vol;
   const v=voices.find(v=>v.name===$('voice').value);if(v)u.voice=v;
+  u.onerror=ev=>{if(vol===0||ev.error==='interrupted'||ev.error==='canceled')return;$('warn').textContent='読み上げエラー: '+ev.error+'(「音声」を「自動」にして試してください)';$('warn').style.display='block'};
   keep.push(u);if(keep.length>20)keep.shift();
   try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
   speechSynthesis.speak(u)}
 function hush(){if(TTS&&(speechSynthesis.speaking||speechSynthesis.pending))speechSynthesis.cancel()}
 // iOSはボタン操作の中で一度発話しないと、その後の自動読み上げを無視する
-function unlock(){if(TTS){if(!voices.length)loadVoices();speak('',0)}
+function unlock(){if(TTS){if(!voices.length)loadVoices();speak('スタート',0)}
   try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}}
 let ac=null;
 function beep(hi){if(!$('beep').checked)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;
