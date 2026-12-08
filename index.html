@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FPV練習タイムキーパー</title>
+<meta name="claude:search" content="FPVドローンのフリー練習時間を音声でアナウンスするタイムキーパー。スタートを押すとカウントダウン、経過時間、着陸指示、終了、次の組の準備開始までを日本語の読み上げで自動進行します。大きな残り時間表示とリング状の進行表示、練習時間や準備時間の設定、アナウンス一覧付き。レースのスターター、インターバルタイマーのような道具。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 屋外の練習場で一目で読める、スターターの計器。簡潔で大きく。
+   IDEA: レースゲートのスタートシグナル盤。
+   PICTURE: 巨大な残り時間と、フェーズで色が変わる進行リング。
+   COLOUR and TYPE: 深い青の地、白い数字、信号オレンジ(準備)と赤(終了間際)。Chakra Petch の数字 + Noto Sans JP。
+   LAYOUT: 上にタイマー盤、下に操作と設定、アナウンス一覧。600px以下で縦積み。 */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f8,#070d24);--panel:light-dark(#fff,#0f1a3d);--ink:light-dark(#0b1433,#eef2ff);--mut:light-dark(#56607a,#9aa6c8);--line:light-dark(#d5dbea,#223063);--blue:#1235c9;--board:light-dark(#1235c9,#0c2391);--org:#ff7a1a;--red:#ff3b3b;--go:#2fe08b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1100px;margin:0 auto}
+h1{font-size:20px;margin:0;font-weight:700}
+.board{background:var(--board);color:#fff}
+.board .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:center}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.top span{color:#c9d3ff;font-size:14px}
+.dial{position:relative;aspect-ratio:1;max-width:440px;width:100%;margin:0 auto}
+.dial svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.dial circle{fill:none;stroke-width:14}
+#trk{stroke:rgba(255,255,255,.14)}
+#arc{stroke:var(--go);stroke-linecap:round;transition:stroke .3s}
+.mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:4px}
+#ph{font-size:18px;font-weight:700;letter-spacing:.04em}
+#big{font:700 clamp(64px,15vw,128px)/1 "Chakra Petch",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+#sub{font-size:15px;color:#c9d3ff}
+.side{display:grid;gap:16px}
+.say{background:rgba(255,255,255,.1);border-radius:14px;padding:16px 18px;min-height:96px}
+.say small{display:block;color:#c9d3ff;font-size:13px}
+#said{font-size:clamp(18px,2.4vw,22px);font-weight:700;line-height:1.4}
+#nextL{font-size:15px;color:#fff}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+button,select,input{font:inherit;font-size:16px}
+button{min-height:48px;padding:0 20px;border-radius:12px;border:0;cursor:pointer;font-weight:700}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+.pri{background:#fff;color:var(--blue);font-size:18px;flex:1 1 160px}
+.sec{background:rgba(255,255,255,.16);color:#fff;flex:1 1 120px}
+button:disabled{opacity:.4;cursor:default}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}
+.card h2{font-size:18px;margin:0 0 12px}
+.f{display:grid;grid-template-columns:9em minmax(0,1fr);gap:8px 12px;align-items:center;margin-bottom:10px}
+.f label{color:var(--mut);font-size:14px}
+.f .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+input[type=number]{width:5.2em;min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);text-align:right}
+select{min-height:44px;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:0 8px}
+input[type=range]{width:100%;accent-color:var(--blue)}
+.chk{display:flex;gap:8px;align-items:center;color:var(--ink)!important;font-size:15px!important}
+.chk input{width:22px;height:22px;accent-color:var(--blue)}
+.ghost{background:var(--bg);color:var(--ink);border:1px solid var(--line);min-height:44px}
+.note{font-size:13px;color:var(--mut);margin:8px 0 0}
+ol{list-style:none;margin:0;padding:0}
+ol li{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:12px;padding:9px 6px;border-top:1px solid var(--line);align-items:baseline}
+ol li b{font:700 17px "Chakra Petch",sans-serif;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+ol li.prep b{color:var(--org)}ol li.end b{color:var(--red)}
+ol li.done{opacity:.4}
+ol li.now{background:color-mix(in srgb,var(--org) 16%,transparent);border-radius:8px}
+#warn{display:none;background:var(--red);color:#fff;padding:10px 14px;border-radius:10px;margin-top:12px;font-size:14px}
+@media(max-width:760px){.board .wrap,.grid{grid-template-columns:minmax(0,1fr)}.dial{max-width:340px}}
+@media(prefers-reduced-motion:reduce){#arc{transition:none}}
+</style>
+</head>
+<body>
+<section class="band board">
+  <div class="wrap">
+    <div>
+      <div class="top"><h1>FPV練習タイムキーパー</h1><span id="rnd">待機中</span></div>
+      <div class="dial">
+        <svg viewBox="0 0 200 200"><circle id="trk" cx="100" cy="100" r="90"/><circle id="arc" cx="100" cy="100" r="90" stroke-dasharray="565.5" stroke-dashoffset="0"/></svg>
+        <div class="mid"><div id="ph">READY</div><div id="big">2:30</div><div id="sub">スタートでカウントダウン開始</div></div>
+      </div>
+    </div>
+    <div class="side">
+      <div class="say"><small>アナウンス</small><div id="said">—</div></div>
+      <div class="say" style="min-height:0"><small>次のアナウンス</small><div id="nextL">—</div></div>
+      <div class="btns">
+        <button class="pri" id="bStart">スタート</button>
+        <button class="sec" id="bPrep">準備から開始</button>
+      </div>
+      <div class="btns">
+        <button class="sec" id="bPause" disabled>一時停止</button>
+        <button class="sec" id="bStop" disabled>停止</button>
+      </div>
+      <div id="warn">この端末では音声読み上げが使えません。表示のみで進行します。</div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap grid">
+    <div class="card">
+      <h2>設定</h2>
+      <div class="f"><label for="pm">練習時間</label><div class="row"><input type="number" id="pm" min="0" max="59" value="2">分<input type="number" id="ps" min="0" max="59" step="5" value="30">秒</div></div>
+      <div class="f"><label for="gap">終了→準備案内</label><div class="row"><input type="number" id="gap" min="0" max="120" value="5">秒後</div></div>
+      <div class="f"><label for="prep">準備時間</label><div class="row"><input type="number" id="prep" min="10" max="600" step="10" value="30">秒</div></div>
+      <div class="f"><label for="rounds">組数</label><div class="row"><input type="number" id="rounds" min="0" max="99" value="0"><span class="note" style="margin:0">0 = 停止するまで繰り返す</span></div></div>
+      <div class="f"><label for="voice">音声</label><select id="voice"></select></div>
+      <div class="f"><label for="rate">話す速さ</label><input type="range" id="rate" min="0.7" max="1.6" step="0.05" value="1.1"></div>
+      <div class="f"><label for="vol">音量</label><input type="range" id="vol" min="0" max="1" step="0.05" value="1"></div>
+      <div class="f"><label></label><label class="chk"><input type="checkbox" id="beep" checked>カウントダウンにビープ音</label></div>
+      <button class="ghost" id="bTest">読み上げテスト</button>
+      <p class="note">画面を開いたままにしてください。スリープやバックグラウンドでは読み上げが止まることがあります(対応端末では画面を点灯したままにします)。</p>
+    </div>
+    <div class="card">
+      <h2>アナウンス一覧(1組分)</h2>
+      <ol id="list"></ol>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const KANA={5:'ご',4:'よん',3:'さん',2:'に',1:'いち'};
+const LS='fpv-timekeeper-v1';
+const ids=['pm','ps','gap','prep','rounds','rate','vol'];
+try{const s=JSON.parse(localStorage.getItem(LS)||'{}');ids.forEach(k=>{if(s[k]!=null)$(k).value=s[k]});if(s.beep!=null)$('beep').checked=s.beep;window.__voice=s.voice}catch(e){}
+function save(){try{const s={};ids.forEach(k=>s[k]=$(k).value);s.beep=$('beep').checked;s.voice=$('voice').value;localStorage.setItem(LS,JSON.stringify(s))}catch(e){}}
+
+const num=(id,d)=>{const v=parseFloat($(id).value);return isFinite(v)&&v>=0?v:d};
+function cfg(){const P=Math.max(15,Math.round(num('pm',2)*60+num('ps',30)));return{P,G:Math.round(num('gap',5)),B:Math.max(10,Math.round(num('prep',30))),R:Math.round(num('rounds',0))}}
+function jt(s){const m=Math.floor(s/60),x=s%60;return(m?m+'分':'')+(x||!m?x+'秒':'')}
+const clk=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+
+// 1組分のアナウンス(練習開始=0秒)
+function events(c){
+  const P=c.P,B=c.B,e=[];
+  e.push({t:-B,k:'prep',x:`次の組は準備開始してください。練習開始まで${B}秒`});
+  for(let r=B-10;r>=10;r-=10)e.push({t:-r,k:'prep',x:`練習開始まで${r}秒`});
+  for(let i=5;i>=1;i--)e.push({t:-i,k:'cd',x:String(i),s:KANA[i]});
+  e.push({t:0,k:'go',x:`練習スタート。練習時間は${jt(P)}です。`});
+  for(let m=30;m<P-20;m+=30)e.push({t:m,k:'run',x:`練習${jt(m)}経過`});
+  if(P>=30)e.push({t:P-20,k:'run',x:`練習${jt(P-20)}経過`});
+  e.push({t:P-10,k:'end',x:`練習${jt(P-10)}経過。着陸してバッテリーを外してください。`});
+  for(let i=5;i>=1;i--)e.push({t:P-i,k:'cdE',x:String(i),s:KANA[i]});
+  e.push({t:P,k:'fin',x:'練習終了です。バッテリーを外してください。'});
+  return e.sort((a,b)=>a.t-b.t);
+}
+function fmtRel(t){return t<0?'開始前 '+clk(-t):clk(t)}
+function renderList(){
+  const c=cfg(),ev=events(c);let out=[],i=0;
+  while(i<ev.length){const e=ev[i];
+    if(e.k==='cd'||e.k==='cdE'){let j=i;while(j<ev.length&&ev[j].k===e.k)j++;const tail=ev[j];
+      out.push(`<li class="${e.k==='cd'?'':'end'}" data-end="${tail.t}"><b>${fmtRel(e.t)}</b><span>5, 4, 3, 2, 1, ${tail.x}</span></li>`);i=j+1;continue}
+    out.push(`<li class="${e.k==='prep'?'prep':e.k==='end'?'end':''}" data-end="${e.t}"><b>${fmtRel(e.t)}</b><span>${e.x}</span></li>`);i++}
+  $('list').innerHTML=out.join('');
+}
+
+// 音声
+const TTS='speechSynthesis' in window;let voices=[];
+function loadVoices(){if(!TTS)return;voices=speechSynthesis.getVoices();const ja=voices.filter(v=>/^ja/i.test(v.lang)),list=ja.length?ja:voices;
+  $('voice').innerHTML=list.length?list.map((v,i)=>`<option value="${v.name.replace(/"/g,'&quot;')}">${v.name.replace(/</g,'&lt;')} (${v.lang})</option>`).join(''):'<option value="">既定の音声</option>';
+  if(window.__voice&&list.some(v=>v.name===window.__voice))$('voice').value=window.__voice}
+if(TTS){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}else $('warn').style.display='block';
+function speak(t){if(!TTS)return;const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';u.rate=+$('rate').value;u.volume=+$('vol').value;
+  const v=voices.find(v=>v.name===$('voice').value);if(v)u.voice=v;speechSynthesis.speak(u)}
+let ac=null;
+function beep(hi){if(!$('beep').checked)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;
+  o.frequency.value=hi?1320:880;g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(.4*+$('vol').value+.0001,n+.01);g.gain.exponentialRampToValueAtTime(.0001,n+(hi?.6:.15));
+  o.connect(g).connect(ac.destination);o.start(n);o.stop(n+(hi?.65:.2))}catch(e){}}
+
+// 進行
+let st=null; // {c,ev,C,origin,pausedAt,fired:Set}
+let lock=null;
+async function wake(on){try{if(on&&navigator.wakeLock&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}else if(!on&&lock){lock.release();lock=null}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&st&&st.pausedAt==null)wake(true)});
+function now(){return performance.now()/1000}
+function start(fromPrep){
+  const c=cfg(),ev=events(c),C=c.P+c.G+c.B;
+  if(TTS){speechSynthesis.cancel();speak(' ')}
+  try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+  const t0=fromPrep?-c.B:-5.6;
+  st={c,ev,C,origin:now()-t0,pausedAt:null,fired:new Set(),skipBefore:t0};
+  ev.forEach((e,i)=>{if(e.t<t0)st.fired.add('0:'+i)});
+  ['pm','ps','gap','prep','rounds'].forEach(k=>$(k).disabled=true);
+  $('bStart').disabled=$('bPrep').disabled=true;$('bPause').disabled=$('bStop').disabled=false;$('bPause').textContent='一時停止';
+  wake(true);loop();
+}
+function stop(){st=null;if(TTS)speechSynthesis.cancel();wake(false);
+  ['pm','ps','gap','prep','rounds'].forEach(k=>$(k).disabled=false);
+  $('bStart').disabled=$('bPrep').disabled=false;$('bPause').disabled=$('bStop').disabled=true;idle()}
+function pause(){if(!st)return;if(st.pausedAt==null){st.pausedAt=now();if(TTS)speechSynthesis.cancel();$('bPause').textContent='再開';$('ph').textContent='一時停止中';wake(false)}
+  else{st.origin+=now()-st.pausedAt;st.pausedAt=null;$('bPause').textContent='一時停止';wake(true)}}
+function idle(){const c=cfg();$('ph').textContent='READY';$('big').textContent=clk(c.P);$('sub').textContent='スタートでカウントダウン開始';$('rnd').textContent='待機中';
+  setArc(1,'var(--go)');$('nextL').textContent='—';document.querySelectorAll('#list li').forEach(l=>l.classList.remove('done','now'))}
+function setArc(f,col){const a=$('arc');a.style.strokeDashoffset=565.5*(1-Math.max(0,Math.min(1,f)));a.style.stroke=col}
+
+let tm=null;
+function loop(){clearInterval(tm);tm=setInterval(tick,100);tick()}
+function tick(){
+  if(!st){clearInterval(tm);return}
+  if(st.pausedAt!=null)return;
+  const {c,ev,C}=st,T=now()-st.origin; // T: 第1組の練習開始からの秒
+  // 発火
+  const kMax=c.R>0?c.R-1:Infinity;
+  for(let k=Math.max(0,Math.floor((T-c.P)/C));k<=Math.min(kMax,Math.floor((T+c.B)/C));k++){
+    ev.forEach((e,i)=>{const at=k*C+e.t,key=k+':'+i;if(T>=at&&!st.fired.has(key)){st.fired.add(key);if(T-at<1.5)announce(e)}})}
+  // 現在の組と表示
+  let k=Math.floor((T+c.B)/C);if(k>kMax){if(T>kMax*C+c.P+3){stop();$('ph').textContent='全組終了';$('sub').textContent='おつかれさまでした';return}k=kMax}
+  const r=T-k*C;$('rnd').textContent=`第${k+1}組`+(c.R>0?` / ${c.R}組`:'');
+  if(r<0){const cd=r>=-5;$('ph').textContent=cd?'まもなくスタート':'準備中';$('big').textContent=cd?String(Math.min(5,Math.ceil(-r))):clk(-r);
+    $('sub').textContent='練習開始まで';setArc(-r/c.B,cd?'var(--go)':'var(--org)')}
+  else if(r<c.P){const left=c.P-r;$('ph').textContent=left<=10?'着陸してください':'練習中';$('big').textContent=clk(left);$('sub').textContent='残り時間(経過 '+clk(Math.floor(r))+')';
+    setArc(left/c.P,left<=10?'var(--red)':left<=20?'var(--org)':'var(--go)')}
+  else{$('ph').textContent='練習終了';$('big').textContent='0:00';$('sub').textContent='バッテリーを外してください';setArc(0,'var(--red)')}
+  // 一覧の強調と次の案内
+  const nx=[];for(let kk=k;kk<=Math.min(kMax,k+1);kk++)ev.forEach((e,i)=>{if(!st.fired.has(kk+':'+i))nx.push({at:kk*C+e.t,e})});
+  nx.sort((a,b)=>a.at-b.at);const n=nx[0];
+  $('nextL').textContent=n?`${clk(n.at-T)} 後 — ${n.e.k==='cd'||n.e.k==='cdE'?'カウントダウン 5, 4, 3, 2, 1':n.e.x}`:'—';
+  let cur=false;
+  document.querySelectorAll('#list li').forEach(l=>{l.classList.remove('done','now');
+    if(r>=+l.dataset.end)l.classList.add('done');else if(!cur){cur=true;l.classList.add('now')}});
+}
+function announce(e){
+  $('said').textContent=e.k==='cd'||e.k==='cdE'?e.x:e.x;
+  if(e.k==='cd'||e.k==='cdE')beep(false);if(e.k==='go'||e.k==='fin')beep(true);
+  speak(e.s||e.x);
+}
+
+$('bStart').onclick=()=>start(false);
+$('bPrep').onclick=()=>start(true);
+$('bStop').onclick=stop;
+$('bPause').onclick=pause;
+$('bTest').onclick=()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}beep(true);speak('練習開始まで10秒')};
+document.querySelectorAll('input,select').forEach(el=>el.addEventListener('change',()=>{save();if(!st){renderList();idle()}}));
+renderList();idle();
+}
+</script>
+</body>
+</html>
