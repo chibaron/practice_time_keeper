@@ -141,6 +141,8 @@ function events(c){
   for(let i=5;i>=1;i--)e.push({t:-i,k:'cd',x:String(i),s:KANA[i]});
   e.push({t:0,k:'go',x:`練習スタート。練習時間は${jt(P)}です。着陸後はすみやかにバッテリーを外してください。`});
   for(let m=30;m<P-10;m+=30)e.push({t:m,k:'run',x:`練習${jt(m)}経過`});
+  // 最後の経過アナウンス(2分15秒なら「2分経過」)に着陸指示を付ける
+  const lastRun=e.filter(x=>x.k==='run').pop();if(lastRun){lastRun.x+='。着陸してください。';lastRun.k='end'}
   for(let i=10;i>=1;i--)e.push({t:P-i,k:'cdE',x:String(i),s:KANA[i]});
   e.push({t:P,k:'fin',x:'練習終了です。バッテリーを外してください。'});
   return e.sort((a,b)=>a.t-b.t);
