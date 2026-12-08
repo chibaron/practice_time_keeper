@@ -14,8 +14,9 @@
    PICTURE: 巨大な残り時間と、フェーズで色が変わる進行リング。
    COLOUR and TYPE: 深い青の地、白い数字、信号オレンジ(準備)と赤(終了間際)。Chakra Petch の数字 + Noto Sans JP。
    LAYOUT: 上にタイマー盤、下に操作と設定、アナウンス一覧。600px以下で縦積み。 */
-:root{color-scheme:light dark;--bg:light-dark(#eef1f8,#070d24);--panel:light-dark(#fff,#0f1a3d);--ink:light-dark(#0b1433,#eef2ff);--mut:light-dark(#56607a,#9aa6c8);--line:light-dark(#d5dbea,#223063);--blue:#1235c9;--board:light-dark(#1235c9,#0c2391);--org:#ff7a1a;--red:#ff3b3b;--go:#2fe08b}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--bg:#eef1f8;--panel:#fff;--ink:#0b1433;--mut:#56607a;--line:#d5dbea;--blue:#1235c9;--board:#1235c9;--org:#ff7a1a;--red:#ff3b3b;--go:#2fe08b}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#070d24;--panel:#0f1a3d;--ink:#eef2ff;--mut:#9aa6c8;--line:#223063;--board:#0c2391}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#070d24;--panel:#0f1a3d;--ink:#eef2ff;--mut:#9aa6c8;--line:#223063;--board:#0c2391}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
 .band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
@@ -64,7 +65,7 @@ ol li{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:12px;padding:9p
 ol li b{font:700 17px "Chakra Petch",sans-serif;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 ol li.prep b{color:var(--org)}ol li.end b{color:var(--red)}
 ol li.done{opacity:.4}
-ol li.now{background:color-mix(in srgb,var(--org) 16%,transparent);border-radius:8px}
+ol li.now{background:rgba(255,122,26,.18);border-radius:8px}
 #warn{display:none;background:var(--red);color:#fff;padding:10px 14px;border-radius:10px;margin-top:12px;font-size:14px}
 @media(max-width:760px){.board .wrap,.grid{grid-template-columns:minmax(0,1fr)}.dial{max-width:340px}}
 @media(prefers-reduced-motion:reduce){#arc{transition:none}}
@@ -162,8 +163,14 @@ function loadVoices(){if(!TTS)return;voices=speechSynthesis.getVoices();const ja
   $('voice').innerHTML=list.length?list.map((v,i)=>`<option value="${v.name.replace(/"/g,'&quot;')}">${v.name.replace(/</g,'&lt;')} (${v.lang})</option>`).join(''):'<option value="">既定の音声</option>';
   if(window.__voice&&list.some(v=>v.name===window.__voice))$('voice').value=window.__voice}
 if(TTS){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}else $('warn').style.display='block';
+// iOS対策: 発話オブジェクトを保持(途中で回収されると無音になる)/一時停止状態から復帰させる
+const keep=[];
 function speak(t){if(!TTS)return;const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';u.rate=+$('rate').value;u.volume=+$('vol').value;
-  const v=voices.find(v=>v.name===$('voice').value);if(v)u.voice=v;speechSynthesis.speak(u)}
+  const v=voices.find(v=>v.name===$('voice').value);if(v)u.voice=v;
+  keep.push(u);if(keep.length>20)keep.shift();
+  try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
+  speechSynthesis.speak(u)}
+function hush(){if(TTS&&(speechSynthesis.speaking||speechSynthesis.pending))speechSynthesis.cancel()}
 let ac=null;
 function beep(hi){if(!$('beep').checked)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;
   o.frequency.value=hi?1320:880;g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(.4*+$('vol').value+.0001,n+.01);g.gain.exponentialRampToValueAtTime(.0001,n+(hi?.6:.15));
@@ -177,19 +184,20 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 function now(){return performance.now()/1000}
 function start(fromPrep){
   const c=cfg(),ev=events(c),C=c.P+c.G+c.B;
-  if(TTS){speechSynthesis.cancel();speak(' ')}
+  hush();
   try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
-  const t0=fromPrep?-c.B:-5.6;
+  // 最初のアナウンスをボタン操作の中で直接読み上げる(iOSは操作外の初回発話を無視するため)
+  const t0=fromPrep?-c.B:-5;
   st={c,ev,C,origin:now()-t0,pausedAt:null,fired:new Set(),skipBefore:t0};
   ev.forEach((e,i)=>{if(e.t<t0)st.fired.add('0:'+i)});
   ['pm','ps','gap','prep','rounds'].forEach(k=>$(k).disabled=true);
   $('bStart').disabled=$('bPrep').disabled=true;$('bPause').disabled=$('bStop').disabled=false;$('bPause').textContent='一時停止';
   wake(true);loop();
 }
-function stop(){st=null;if(TTS)speechSynthesis.cancel();wake(false);
+function stop(){st=null;hush();wake(false);
   ['pm','ps','gap','prep','rounds'].forEach(k=>$(k).disabled=false);
   $('bStart').disabled=$('bPrep').disabled=false;$('bPause').disabled=$('bStop').disabled=true;idle()}
-function pause(){if(!st)return;if(st.pausedAt==null){st.pausedAt=now();if(TTS)speechSynthesis.cancel();$('bPause').textContent='再開';$('ph').textContent='一時停止中';wake(false)}
+function pause(){if(!st)return;if(st.pausedAt==null){st.pausedAt=now();hush();$('bPause').textContent='再開';$('ph').textContent='一時停止中';wake(false)}
   else{st.origin+=now()-st.pausedAt;st.pausedAt=null;$('bPause').textContent='一時停止';wake(true)}}
 function idle(){const c=cfg();$('ph').textContent='READY';$('big').textContent=clk(c.P);$('sub').textContent='スタートでカウントダウン開始';$('rnd').textContent='待機中';
   setArc(1,'var(--go)');$('nextL').textContent='—';document.querySelectorAll('#list li').forEach(l=>l.classList.remove('done','now'))}
